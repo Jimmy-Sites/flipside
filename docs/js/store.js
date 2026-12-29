@@ -10,7 +10,7 @@ export const newBoard = () => ({
   players: PALETTE.slice(0, MAX_PLAYERS).map(([, color]) => ({ name: '', color })),
   layout: { ...DEFAULT_LAYOUT }, facing: false, seats: 'long', swap: false,
 });
-export const newSettings = () => ({ sound: false, lock: false, angle: 0, motion: 'unknown', seenIntro: false, rules: {} });
+export const newSettings = () => ({ sound: false, lock: false, angle: 0, motion: 'unknown', seenIntro: false, rules: {}, names: [] });
 
 const plainObject = (v) => v && typeof v === 'object' && !Array.isArray(v);
 
@@ -42,6 +42,7 @@ export function createStore(storage) {
     saved: true,
   };
   if (!plainObject(st.settings.rules)) st.settings.rules = {};
+  st.settings.names = Array.isArray(st.settings.names) ? st.settings.names.filter((n) => typeof n === 'string') : [];
   try {
     const m = read('match');
     if (!MODES[m.base.config.mode] || !Array.isArray(m.log)) throw 0;
@@ -110,6 +111,13 @@ export function createStore(storage) {
     entry(id = 'now', now = Date.now()) {
       const { scores, ...rest } = result(st.state);
       return { id, date: now, ...rest, over: st.state.over, players: scores.map((score, i) => ({ name: st.name(i), color: st.board.players[i].color, score })) };
+    },
+    // Keeps the latest names, newest first, to offer again next time.
+    rememberName(name) {
+      name = name.trim();
+      if (!name) return;
+      st.settings.names = [name, ...st.settings.names.filter((n) => n.toLowerCase() !== name.toLowerCase())].slice(0, 12);
+      save('settings');
     },
     // Unnamed players are called by their colour, which is what you see on the board.
     name(i) {

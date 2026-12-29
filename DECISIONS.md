@@ -35,6 +35,8 @@ What the sources were: the BWF and International Tennis Federation (ITF) sites a
 - "Finish game" for games with no winning score
 - Arrow keys work on a computer
 
+- Recent names (the last 12) can be reused with a tap. They stay on your phone, and "Forget recent names" removes them.
+
 ## Left out for now
 - Spoken scores (agreed)
 - Vibration, because iPhone web apps can't rely on it

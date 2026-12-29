@@ -4,6 +4,7 @@ import { webkit, chromium } from 'playwright';
 import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
+import { spawnSync } from 'node:child_process';
 import { serve } from '../../tools/serve.js';
 import { LAYOUTS } from '../../docs/js/layout.js';
 import { defaultConfig, init } from '../../docs/js/game.js';
@@ -12,7 +13,7 @@ const arg = process.argv.slice(2), urlArg = arg.find((a) => a.startsWith('--url=
 const engines = Object.entries({ webkit, chromium }).filter(([n]) => !arg.some((a) => a === 'webkit' || a === 'chromium') || arg.includes(n));
 const only = arg.find((a) => a.startsWith('--only='))?.slice(7);
 // WebKit's taps are slower, so it gets more workers.
-const atOnce = (engine) => Math.max(2, Math.min(engine === 'webkit' ? 7 : 4, Math.floor(availableParallelism() / 4) + (engine === 'webkit' ? 1 : -1)));
+const atOnce = (engine) => Math.max(2, Math.min(engine === 'webkit' ? 4 : 3, Math.floor(availableParallelism() / 4) + (engine === 'webkit' ? 1 : -1)));
 const server = urlArg ? null : await serve(0);
 const URL_ = urlArg ?? `http://localhost:${server.address().port}/flipside/`;
 const shots = new URL('../screenshots/', import.meta.url).pathname.replace(/^\/(\w:)/, '$1').replaceAll('%20', ' ');
@@ -26,8 +27,14 @@ for (const [engine, type] of engines) {
   // Opens the app. page: how far the browser has turned the page. motion: what the permission request answers.
   async function launchPage(browser, { size = 'iphone', page: turned = 0, motion = null, data = {}, intro = false, sw = false, light = false, url = URL_ } = {}) {
     const [w, h] = SIZES[size], side = turned % 180 !== 0;
-    const ctx = await browser.newContext({ viewport: side ? { width: h, height: w } : { width: w, height: h }, hasTouch: true, deviceScaleFactor: light ? 1 : 2, reducedMotion: light ? 'reduce' : 'no-preference', serviceWorkers: sw ? 'allow' : 'block', isMobile: true });
-    await ctx.addInitScript(({ turned, motion, data, intro }) => {
+    // Profiles are shared, because WebKit on Windows leaves a helper process behind for each one.
+    // Each check still gets a new page, and starts by wiping everything the last one saved.
+    const key = sw ? 'offline' : light ? 'light' : 'full';
+    const pool = browser.profiles ??= {};
+    const ctx = await (pool[key] ??= browser.newContext({ hasTouch: true, isMobile: true, deviceScaleFactor: light ? 1 : 2, reducedMotion: light ? 'reduce' : 'no-preference', serviceWorkers: sw ? 'allow' : 'block' }));
+    const p = await ctx.newPage();
+    await p.setViewportSize(side ? { width: h, height: w } : { width: w, height: h });
+    await p.addInitScript(({ turned, motion, data, intro }) => {
       window.__turn = turned;
       Object.defineProperty(window, 'orientation', { configurable: true, get: () => window.__turn });
       if (motion) {
@@ -35,13 +42,13 @@ for (const [engine, type] of engines) {
         window.__asked = 0;
         window.DeviceOrientationEvent.requestPermission = () => { window.__asked++; return Promise.resolve(motion); };
       }
-      if (!localStorage.getItem('test')) {
-        localStorage.setItem('test', '1');
+      if (!sessionStorage.getItem('test')) {
+        sessionStorage.setItem('test', '1');
+        localStorage.clear();
         if (!intro) data = { ...data, settings: { seenIntro: true, ...data.settings } };
         for (const k in data) localStorage.setItem(`flipside.v1.${k}`, JSON.stringify(data[k]));
       }
     }, { turned, motion, data, intro });
-    const p = await ctx.newPage();
     p.errors = [];
     p.on('pageerror', (e) => p.errors.push(String(e)));
     p.on('console', (m) => { if (m.type() === 'error') p.errors.push(m.text()); });
@@ -51,7 +58,7 @@ for (const [engine, type] of engines) {
     p.shot = async (name) => { const n = p.errors.length; await p.screenshot({ path: `${shots}${engine}-${name}.png` }); await p.waitForTimeout(30); p.errors = [...p.errors.slice(0, n), ...p.errors.slice(n).filter((e) => !/Refused to apply a stylesheet/.test(e))]; };
     return p;
   }
-  const done = async (p) => { assert.deepEqual(p.errors, []); await p.context().close(); };
+  const done = async (p) => { assert.deepEqual(p.errors, []); await p.close(); };
   const match = (mode, x = {}, s = {}) => ({ base: { ...init({ ...defaultConfig(mode), ...x }), ...s }, log: [] });
   const scores = (p) => p.$$eval('.big', (e) => e.map((x) => x.textContent));
   const tapMid = async (p, loc) => { const b = await loc.boundingBox(); await p.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2); };
@@ -257,7 +264,7 @@ for (const [engine, type] of engines) {
     await row('Layout').tap(); await p.shot(`layout`);
     await btn(p, '1 2 3 4 Four quarters', false).or(p.locator('.preview', { hasText: 'Four quarters' })).first().tap();
     assert.deepEqual(await scores(p), ['1', '0', '0', '0'], 'layout keeps scores');
-    await btn(p, 'Back').tap(); await row('Players and colours').tap();
+    await btn(p, 'Back').tap(); await row('Names and colours').tap();
     await p.locator('input[type=text]').first().fill('Zoë <b>');
     await btn(p, 'Colour for Zoë <b>').or(p.locator('.colour').first()).first().tap();
     await p.shot(`players`);
@@ -297,6 +304,30 @@ for (const [engine, type] of engines) {
     await menu(p); await btn(p, 'Plain').tap();
     assert.equal(await p.locator('.sheet').count(), 0, 'plain starts at once');
     for (const mode of ['Tennis', 'Pool', 'Padel']) { await menu(p); await btn(p, mode).tap(); await btn(p, 'Start').tap(); await tapMid(p, hint(p, 0, 1)); await menu(p); await row('Rules').tap(); await btn(p, 'Close').tap(); }
+    await done(p);
+  });
+
+  test('names: add, reuse, clear, long press shortcut, reopen', async (open) => {
+    const p = await open(), row = (t) => p.locator('.row', { hasText: t }).first(), fields = p.locator('input[type=text]');
+    const board = () => p.$$eval('.name', (e) => e.map((x) => x.textContent));
+    await menu(p); await row('Names and colours').tap();
+    await fields.nth(0).fill('Ana'); await fields.nth(1).fill('Bo & Cy');
+    await btn(p, 'Close').tap();
+    assert.deepEqual(await board(), ['Ana', 'Bo & Cy']);
+    await p.reload(); await p.waitForSelector('.panel');
+    assert.deepEqual(await board(), ['Ana', 'Bo & Cy']);
+    await menu(p); await row('Names and colours').tap(); await btn(p, 'Clear names').tap();
+    assert.deepEqual(await board(), ['', '']);
+    await p.shot('names');
+    await btn(p, 'Ana').tap(); await btn(p, 'Bo & Cy').tap();
+    assert.deepEqual(await board(), ['Ana', 'Bo & Cy']);
+    assert.equal(await p.getByText('Recent names', { exact: true }).count(), 0, 'nothing left to offer');
+    await btn(p, 'Close').tap();
+    await p.evaluate(() => { const e = document.querySelector('.panel'), r = e.getBoundingClientRect(); e.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 7, clientX: r.x + 100, clientY: r.y + 100 })); });
+    await p.waitForSelector('.keys'); await p.evaluate(() => window.dispatchEvent(new PointerEvent('pointerup', { pointerId: 7 })));
+    await btn(p, 'Change name or colour').tap(); await fields.nth(0).fill('Dee'); await btn(p, 'Close').tap();
+    assert.deepEqual(await board(), ['Dee', 'Bo & Cy']);
+    assert.deepEqual(await scores(p), ['0', '0']);
     await done(p);
   });
 
@@ -345,9 +376,11 @@ for (const [engine, type] of engines) {
     await done(p);
   });
   await Promise.all(Array.from({ length: atOnce(engine) }, async () => {
-    const browser = await type.launch();
+    const host = await type.launchServer({ host: '127.0.0.1' }), browser = await type.connect(host.wsEndpoint());
     while (queue.length) await runOne(browser, queue.shift());
-    await Promise.race([browser.close(), pause(5000)]); // WebKit on Windows sometimes never answers
+// WebKit on Windows leaves helper processes behind, which slow the computer down. Stop this browser's whole family.
+    if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(host.process().pid), '/T', '/F']);
+    else await host.close();
   }));
 }
 server?.close();

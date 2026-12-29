@@ -1,5 +1,5 @@
 // Written by tools/build.js. Do not edit by hand.
-const CACHE = 'flipside-f356d9b23edb';
+const CACHE = 'flipside-05178e2d1122';
 const FILES = [
   "./",
   "./index.html",

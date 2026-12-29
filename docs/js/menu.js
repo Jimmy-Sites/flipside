@@ -51,7 +51,7 @@ export function createMenu(app, ui) {
   }
 
   /* number pad. Our own, so it can face any player whichever way the phone is held. */
-  function keypad({ title, value = '', negative, actions, back = null, angle = null }) {
+  function keypad({ title, value = '', negative, actions, back = null, angle = null, extra = null }) {
     let text = '', fresh = true;
     const out = h('div', { class: 'typed', 'aria-live': 'polite' }, String(value).replace('-', '−'));
     const paint = () => { out.textContent = (text || '0').replace('-', '−'); };
@@ -67,6 +67,7 @@ export function createMenu(app, ui) {
       out,
       h('div', { class: 'keys' }, '123456789'.split('').map((k) => key(k)), negative ? key('sign', '±', 'Plus or minus') : h('span'), key('0'), key('del', '⌫', 'Delete')),
       pair(actions.map(([label, fn, cls], i) => button(label, () => fn(read()), cls ?? (i === 0 ? 'main' : '')))),
+      extra,
     ], angle);
   }
 
@@ -75,6 +76,7 @@ export function createMenu(app, ui) {
     const put = (event, d) => { close(); if (d) app.act(event, p, d); };
     keypad({
       title: store.name(p), value: now, negative: store.state.config.negatives, angle,
+      extra: button('Change name or colour', players),
       actions: [
         ['Set to', (v) => put({ t: 'set', p, v }, v - now)],
         ['Add', (v) => put({ t: 'add', p, d: v }, v)],
@@ -88,7 +90,7 @@ export function createMenu(app, ui) {
     const done = () => { store.settings.seenIntro = true; store.save('settings'); close(); };
     sheet('intro', 'Welcome to Flipside', null, [
       h('p', null, 'Tap the top half of a colour to add a point. Tap the bottom half to take one away.'),
-      h('p', null, 'Everything else is in the small round button in the middle.'),
+      h('p', null, 'Names, colours and everything else are in the small round button in the middle.'),
       app.motionNeedsTap ? [
         h('p', null, 'Scores can turn to stay upright as you turn your phone. Your iPhone will ask for motion access.'),
         button('Turn on auto-rotate', async () => {
@@ -116,7 +118,7 @@ export function createMenu(app, ui) {
       }, label))),
       h('h3', null, 'This game'),
       h('div', { class: 'rows' },
-        go('Players and colours', null, players),
+        go('Names and colours', store.board.players.slice(0, config.count).some((p) => p.name.trim()) ? null : 'Add names', players),
         go('Layout', MODES[config.mode].two ? null : `${config.count} players`, layoutPage),
         go('Rules', MODES[config.mode].label, rules),
         go('Timer', store.timer.on ? 'On' : 'Off', timer),
@@ -211,8 +213,11 @@ export function createMenu(app, ui) {
   let openPalette = null;
   function players() {
     const { count, mode } = store.state.config, two = MODES[mode].two;
+    const playing = store.board.players.slice(0, count), used = playing.map((p) => p.name.trim().toLowerCase());
+    const recent = store.settings.names.filter((n) => !used.includes(n.toLowerCase()));
+    const rename = (p, name) => { p.name = name; store.save('board'); app.layout(); };
     const setColour = (i, c) => { store.board.players[i].color = c; store.save('board'); app.layout(); };
-    sheet('players', 'Players and colours', () => { openPalette = null; open(); }, [
+    sheet('players', 'Names and colours', () => { openPalette = null; open(); }, [
       two && h('p', { class: 'quiet' }, 'For doubles, name each side as a pair, such as Ana & Bo.'),
       Array.from({ length: count }, (_, i) => {
         const p = store.board.players[i];
@@ -220,7 +225,8 @@ export function createMenu(app, ui) {
         custom.addEventListener('input', () => setColour(i, custom.value));
         custom.addEventListener('change', players);
         const field = h('input', { type: 'text', value: p.name, maxlength: 40, placeholder: store.name(i), 'aria-label': `Name for ${store.name(i)}`, autocomplete: 'off', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'done' });
-        field.addEventListener('input', () => { p.name = field.value; store.save('board'); app.layout(); });
+        field.addEventListener('input', () => rename(p, field.value));
+        field.addEventListener('change', () => store.rememberName(field.value));
         field.addEventListener('keydown', (e) => { if (e.key === 'Enter') field.blur(); });
         return [
           h('div', { class: 'player' },
@@ -232,6 +238,15 @@ export function createMenu(app, ui) {
         ];
       }),
       h('p', { class: 'quiet' }, 'Tap a square to change its colour.'),
+      recent.length > 0 && used.includes('') && h('div', null, h('h3', null, 'Recent names'),
+        h('p', { class: 'quiet' }, 'Tap one to give it to the next player without a name.'),
+        h('div', { class: 'choice' }, recent.map((n) => h('button', { onclick: () => {
+          const next = playing.find((p) => !p.name.trim());
+          if (next) { rename(next, n); store.rememberName(n); }
+          players();
+        } }, n)))),
+      used.some(Boolean) && button('Clear names', () => { playing.forEach((p) => { store.rememberName(p.name); p.name = ''; }); store.save('board'); app.layout(); players(); }),
+      recent.length > 0 && button('Forget recent names', () => { store.settings.names = []; store.save('settings'); players(); }, 'bad'),
     ]);
   }
 
