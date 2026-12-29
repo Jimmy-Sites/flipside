@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Flipside</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob: data:; object-src 'none'; base-uri 'none'">
+<meta name="description" content="A scoreboard for 2 to 6 players that turns to face you. Works offline.">
+<meta name="theme-color" content="#141a2b">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Flipside">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./icons/icon-192.png">
+<link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+<link rel="stylesheet" href="./css/app.css">
+</head>
+<body>
+<div id="screen">
+  <main id="stage" aria-label="Scoreboard"></main>
+  <div id="ui"></div>
+</div>
+<div id="insets" aria-hidden="true"></div>
+<div id="say" class="hidden-text" aria-live="polite"></div>
+<noscript>Flipside needs JavaScript to be turned on.</noscript>
+<script type="module" src="./js/app.js"></script>
+</body>
+</html>

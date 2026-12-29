@@ -1,0 +1,17 @@
+{
+  "id": "./",
+  "name": "Flipside",
+  "short_name": "Flipside",
+  "description": "A scoreboard for 2 to 6 players that turns to face you.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#141a2b",
+  "theme_color": "#141a2b",
+  "icons": [
+    { "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "./icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

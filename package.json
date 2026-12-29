@@ -1,0 +1,16 @@
+{
+  "name": "flipside",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Flipside, an offline scoreboard web app. The app itself has no dependencies; these are only for testing.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/unit/*.test.js",
+    "test:browser": "node tests/browser/run.js",
+    "serve": "node tools/serve.js"
+  },
+  "devDependencies": {
+    "playwright": "1.60",
+    "qrcode": "^1.5.4"
+  }
+}
